@@ -1,0 +1,10 @@
+ktor:
+    application:
+        modules:
+            - com.sharovkin.ApplicationKt.module
+    deployment:
+        port: 8080
+postgres:
+    url: "jdbc:postgresql://localhost/website"
+    user: postgres
+    password: "!Q2w#E4r"
