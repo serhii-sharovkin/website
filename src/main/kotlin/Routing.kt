@@ -6,6 +6,7 @@ import com.sharovkin.models.User
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.html.*
+import io.ktor.server.http.content.staticResources
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -37,16 +38,23 @@ fun Application.configureRouting() {
             if (session == null) {
                 call.respondRedirect("/login")
             } else {
-                val approved = userController.isUserApproved(session.name)
+                val user = userController.findUserByUsername(session.name)
+                val approved = user?.approved
                 if (approved == null || !approved) {
                     redirectUser(call, approved, login = true, home = false, waitingRoom = true)
                 } else {
                     call.respondHtml {
                         body {
                             h1 {
-                                text("Hello, ${session.name}! You are approved.")
+                                text("Hello, ${user.name}! You are ${if (user.role == Role.Admin) "an administrator" else "approved"}.")
                             }
                             p {
+                                button {
+                                    type = ButtonType.button
+                                    onClick = "window.location.href='/${if (user.role == Role.Admin) "unapproved-users" else "static/rick.gif"}'"
+                                    +if (user.role == Role.Admin) "Unapproved users" else "Surprise"
+                                }
+                                +" "
                                 button {
                                     type = ButtonType.button
                                     onClick = "window.location.href='/logout'"
@@ -79,9 +87,8 @@ fun Application.configureRouting() {
                             p {
                                 submitInput() { value = "Log in" }
                                 +" "
-                                button {
-                                    type = ButtonType.button
-                                    onClick = "window.location.href='/register'"
+                                a {
+                                    href = "/register"
                                     +"Register"
                                 }
                             }
@@ -136,6 +143,11 @@ fun Application.configureRouting() {
                             }
                             p {
                                 submitInput() { value = "Register" }
+                                +" "
+                                a {
+                                    href = "/login"
+                                    +"Log in"
+                                }
                             }
                         }
                     }
@@ -144,19 +156,122 @@ fun Application.configureRouting() {
                 redirectUser(call, userController.isUserApproved(session.name), login = true, home = true, waitingRoom = true)
             }
         }
-        get("waiting-room") {
+        get("/unapproved-users") {
             val session = call.sessions.get<UserSession>()
             if (session == null) {
                 call.respondRedirect("/login")
             } else {
-                val approved = userController.isUserApproved(session.name)
+                val user = userController.findUserByUsername(session.name)
+                val approved = user?.approved
+                if (approved == null || !approved || user.role != Role.Admin) {
+                    redirectUser(call, approved, login = true, home = true, waitingRoom = true)
+                } else {
+                    val unapprovedUsers = userController.findUnapprovedUsers()
+                    call.respondHtml {
+                        head {
+                            style {
+                                unsafe {
+                                    +"""
+                                    table, td, th {
+                                        border: 1px solid black;
+                                        border-collapse: collapse;
+                                    }
+                                    td, th {
+                                        padding: 10px;
+                                    }
+                                    """.trimIndent()
+                                }
+                            }
+                        }
+                        body {
+                            p {
+                                button {
+                                    type = ButtonType.button
+                                    onClick = "window.location.href='/'"
+                                    +"Back"
+                                }
+                            }
+                            table {
+                                thead {
+                                    tr {
+                                        th { +"Username" }
+                                        th { +"Name" }
+                                        th { +"Action" }
+                                    }
+                                }
+                                tbody {
+                                    unapprovedUsers.forEach { user ->
+                                        tr {
+                                            td { +user.username }
+                                            td { +user.name }
+                                            td {
+                                                button {
+                                                    type = ButtonType.button
+                                                    onClick = "window.location.href='/user/${user.id}/approve'"
+                                                    +"Approve"
+                                                }
+                                                +" "
+                                                button {
+                                                    type = ButtonType.button
+                                                    onClick = "window.location.href='/user/${user.id}/ban'"
+                                                    +"Ban"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        get("/user/{id}/approve") {
+            val session = call.sessions.get<UserSession>()
+            if (session == null) {
+                call.respondRedirect("/login")
+            } else {
+                val user = userController.findUserByUsername(session.name)
+                val approved = user?.approved
+                if (approved == null || !approved || user.role != Role.Admin) {
+                    redirectUser(call, approved, login = true, home = true, waitingRoom = true)
+                } else {
+                    val id = call.parameters["id"]?.toInt()
+                    userController.approveUser(id)
+                    call.respondRedirect("/unapproved-users");
+                }
+            }
+        }
+        get("/user/{id}/ban") {
+            val session = call.sessions.get<UserSession>()
+            if (session == null) {
+                call.respondRedirect("/login")
+            } else {
+                val user = userController.findUserByUsername(session.name)
+                val approved = user?.approved
+                if (approved == null || !approved || user.role != Role.Admin) {
+                    redirectUser(call, approved, login = true, home = true, waitingRoom = true)
+                } else {
+                    val id = call.parameters["id"]?.toInt()
+                    userController.banUser(id)
+                    call.respondRedirect("/unapproved-users");
+                }
+            }
+        }
+        get("/waiting-room") {
+            val session = call.sessions.get<UserSession>()
+            if (session == null) {
+                call.respondRedirect("/login")
+            } else {
+                val user = userController.findUserByUsername(session.name)
+                val approved = user?.approved
                 if (approved == null || approved) {
                     redirectUser(call, approved, login = true, home = true, waitingRoom = false)
                 } else {
                     call.respondHtml {
                         body {
                             h1 {
-                                text("Welcome, ${session.name}! Wait until an administrator approves you.")
+                                text("Welcome, ${user.name}! Wait until an administrator approves you.")
                             }
                             p {
                                 button {
@@ -190,6 +305,7 @@ fun Application.configureRouting() {
                 redirectUser(call, userController.isUserApproved(session.name), login = true, home = true, waitingRoom = true)
             }
         }
+        staticResources("/static", "images")
     }
 }
 

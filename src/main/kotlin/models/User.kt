@@ -13,5 +13,6 @@ data class User(
     val password: String,
     val name: String,
     val role: Role,
-    val approved: Boolean = false
+    val approved: Boolean = false,
+    val banned: Boolean = false
 )

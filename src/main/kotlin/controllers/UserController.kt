@@ -6,10 +6,26 @@ import com.sharovkin.db.userEntityToModel
 import com.sharovkin.db.UserTable
 import com.sharovkin.models.User
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.update
 import org.mindrot.jbcrypt.BCrypt
 
 class UserController {
+    suspend fun approveUser(id: Int?): Boolean = suspendTransaction {
+        val rowsUpdated = UserTable.update({ UserTable.id eq id }) {
+            it[approved] = true
+        }
+        rowsUpdated == 1
+    }
+
+    suspend fun banUser(id: Int?): Boolean = suspendTransaction {
+        val rowsUpdated = UserTable.update({ UserTable.id eq id }) {
+            it[banned] = true
+        }
+        rowsUpdated == 1
+    }
+
     suspend fun createUser(user: User): Unit = suspendTransaction {
         UserEntity.new {
             username = user.username
@@ -17,17 +33,18 @@ class UserController {
             name = user.name
             role = user.role.toString()
             approved = user.approved
+            banned = user.banned
         }
     }
 
-    suspend fun deleteUser(username: String): Boolean = suspendTransaction {
-        val rowsDeleted = UserTable.deleteWhere { UserTable.username eq username }
+    suspend fun deleteUser(id: Int?): Boolean = suspendTransaction {
+        val rowsDeleted = UserTable.deleteWhere { UserTable.id eq id }
         rowsDeleted == 1
     }
 
     suspend fun findUnapprovedUsers(): List<User> = suspendTransaction {
         UserEntity
-            .find { UserTable.approved eq false }
+            .find { (UserTable.approved eq false) and (UserTable.banned eq false) }
             .map(::userEntityToModel)
     }
 
@@ -35,7 +52,7 @@ class UserController {
         val users = UserEntity
             .all()
             .map(::userEntityToModel)
-        users.find { it.username == username && BCrypt.checkpw(password, it.password) }
+        users.find { it.username == username && BCrypt.checkpw(password, it.password) && !it.banned }
     }
 
     suspend fun findUserByUsername(username: String): User? = suspendTransaction {
@@ -49,37 +66,4 @@ class UserController {
     suspend fun isUserApproved(username: String): Boolean? {
         return findUserByUsername(username)?.approved
     }
-
-    /*override suspend fun allTasks(): List<Task> = suspendTransaction {
-        TaskDAO.all().map(::daoToModel)
-    }
-
-    override suspend fun tasksByPriority(priority: Priority): List<Task> = suspendTransaction {
-        TaskDAO
-            .find { (TaskTable.priority eq priority.toString()) }
-            .map(::daoToModel)
-    }
-
-    override suspend fun taskByName(name: String): Task? = suspendTransaction {
-        TaskDAO
-            .find { (TaskTable.name eq name) }
-            .limit(1)
-            .map(::daoToModel)
-            .firstOrNull()
-    }
-
-    override suspend fun addTask(task: Task): Unit = suspendTransaction {
-        TaskDAO.new {
-            name = task.name
-            description = task.description
-            priority = task.priority.toString()
-        }
-    }
-
-    override suspend fun removeTask(name: String): Boolean = suspendTransaction {
-        val rowsDeleted = TaskTable.deleteWhere {
-            TaskTable.name eq name
-        }
-        rowsDeleted == 1
-    }*/
 }

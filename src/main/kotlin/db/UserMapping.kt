@@ -13,6 +13,7 @@ object UserTable : IntIdTable("user_table") {
     val name = varchar("name", 50)
     val role = varchar("role", 50)
     val approved = bool("approved")
+    val banned = bool("banned")
 }
 
 class UserEntity(id: EntityID<Int>) : IntEntity(id) {
@@ -22,6 +23,7 @@ class UserEntity(id: EntityID<Int>) : IntEntity(id) {
     var name by UserTable.name
     var role by UserTable.role
     var approved by UserTable.approved
+    var banned by UserTable.banned
 }
 
 fun userEntityToModel(entity: UserEntity) = User(
@@ -30,5 +32,6 @@ fun userEntityToModel(entity: UserEntity) = User(
     entity.password,
     entity.name,
     Role.valueOf(entity.role),
-    entity.approved
+    entity.approved,
+    entity.banned
 )
